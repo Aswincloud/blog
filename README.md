@@ -31,6 +31,22 @@ Build settings (set in Cloudflare Pages):
 - Build output directory: `public`
 - Environment variable: `HUGO_VERSION = 0.163.3`
 
+## Response headers
+`static/_headers` is copied to the build root and applied by Cloudflare: clickjacking
+/ `<base>` / plugin protections, a referrer policy, a locked-down permissions policy,
+and one-year immutable caching for the fingerprinted `/css/*` and `/js/*` bundles.
+It intentionally does **not** restrict `script-src`/`style-src` (inline theme snippet,
+syntax-highlight styles, Google Fonts, Cloudflare's edge-injected scripts). The e2e
+suite replays the shipped policy against the built site.
+
+## Tests
+```
+hugo --minify --gc      # tests run against ./public
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
 ## Writing a post
 Add a markdown file under `content/posts/`, e.g. `content/posts/my-post.md`, with front matter:
 ```
@@ -41,6 +57,9 @@ description: "..."
 slug: "my-post"
 ---
 ```
+Optional front matter: `lastmod: 2026-07-10` (shows an "Updated" date), `toc: false`
+(hide the "On this page" box that posts with 4+ headings get), and
+`image: "/some.png"` (social-preview image; defaults to the site icon).
 
 ## Secret scanning (pre-commit)
 
