@@ -34,9 +34,10 @@ Build settings (set in Cloudflare Pages):
 ## Response headers
 `static/_headers` is copied to the build root and applied by Cloudflare: clickjacking
 / `<base>` / plugin protections, a referrer policy, a locked-down permissions policy,
-and one-year immutable caching for the fingerprinted `/css/*` and `/js/*` bundles.
+and one-year immutable caching for the fingerprinted `/css/*`, `/js/*` and `/fonts/*` files.
+Fonts are self-hosted from `assets/fonts/` (OFL-1.1), so pages make no third-party requests.
 It intentionally does **not** restrict `script-src`/`style-src` (inline theme snippet,
-syntax-highlight styles, Google Fonts, Cloudflare's edge-injected scripts). The e2e
+syntax-highlight styles, Cloudflare's edge-injected scripts). The e2e
 suite replays the shipped policy against the built site.
 
 ## Tests
