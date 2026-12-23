@@ -71,6 +71,35 @@ test.describe('posts', () => {
     await context.close();
   });
 
+  test('copy result is announced, and a double click still resets the label', async ({ browser }) => {
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    await page.goto('/posts/good-night-alert/');
+    const btn = page.locator('.codeblock__copy').first();
+    await btn.click();
+    await btn.click(); // second click while the label still reads "Copied"
+    await expect(page.getByRole('status')).toHaveText('Code copied to clipboard');
+    await expect(btn.locator('.label')).toHaveText('Copy', { timeout: 5000 });
+    await expect(btn).not.toHaveClass(/is-copied/);
+    await context.close();
+  });
+
+  test('a failed copy says so instead of doing nothing', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: () => Promise.reject(new Error('denied')) },
+        configurable: true,
+      });
+      document.execCommand = () => false;
+    });
+    await page.goto('/posts/good-night-alert/');
+    const btn = page.locator('.codeblock__copy').first();
+    await btn.click();
+    await expect(btn.locator('.label')).toHaveText('Copy failed');
+    await expect(btn).not.toHaveClass(/is-copied/);
+    await expect(page.getByRole('status')).toHaveText('Could not copy code');
+  });
+
   test('long posts get a table of contents that jumps to headings', async ({ page }) => {
     await page.goto(LONG_POST);
     const toc = page.locator('details.toc');
@@ -103,6 +132,28 @@ test.describe('posts', () => {
     const stamp = await page.locator('.article__meta time').last().getAttribute('datetime');
     const published = await page.locator('.article__meta time').first().getAttribute('datetime');
     expect(stamp > published).toBe(true);
+  });
+});
+
+test.describe('fonts', () => {
+  test('are self-hosted: pages make no third-party requests', async ({ page }) => {
+    const external = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (url.protocol.startsWith('http') && url.host !== '127.0.0.1:4173') external.push(req.url());
+    });
+    for (const url of ['/', LONG_POST]) {
+      await page.goto(url, { waitUntil: 'networkidle' });
+    }
+    expect(external).toEqual([]);
+
+    // Both families actually load (a broken @font-face URL would fall back silently).
+    const loaded = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '').toLowerCase());
+    });
+    expect(loaded).toContain('inter');
+    expect(loaded).toContain('jetbrains mono');
   });
 });
 
@@ -182,9 +233,10 @@ test.describe('build output', () => {
     const raw = read('_headers');
     expect(raw).toMatch(/^\/css\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m);
     expect(raw).toMatch(/^\/js\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m);
-    for (const dir of ['css', 'js']) {
+    expect(raw).toMatch(/^\/fonts\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m);
+    for (const dir of ['css', 'js', 'fonts']) {
       for (const file of fs.readdirSync(path.join(PUBLIC, dir))) {
-        expect(file, `${dir}/${file} is cached forever but is not fingerprinted`).toMatch(/\.[0-9a-f]{64}\.(css|js)$/);
+        expect(file, `${dir}/${file} is cached forever but is not fingerprinted`).toMatch(/\.[0-9a-f]{64}\.(css|js|woff2)$/);
       }
     }
   });
