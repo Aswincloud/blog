@@ -3,8 +3,8 @@
 #
 # The CSP here is deliberately the non-script subset: it blocks framing,
 # <base> hijacking, plugins and cross-site form posts without touching
-# script/style loading, so it cannot break the inline theme snippet, Google
-# Fonts, or anything Cloudflare injects at the edge.
+# script/style loading, so it cannot break the inline theme snippet, inline
+# styles, or anything Cloudflare injects at the edge.
 /*
   Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'
   X-Frame-Options: DENY
