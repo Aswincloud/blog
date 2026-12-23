@@ -1,0 +1,19 @@
+# Response headers for the static site (Cloudflare Workers static assets /
+# Pages both read this file from the build output root).
+#
+# The CSP here is deliberately the non-script subset: it blocks framing,
+# <base> hijacking, plugins and cross-site form posts without touching
+# script/style loading, so it cannot break the inline theme snippet, Google
+# Fonts, or anything Cloudflare injects at the edge.
+/*
+  Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=()
+
+# Hugo Pipes fingerprints these filenames with a content hash, so a changed
+# file always gets a new URL and the old one can be cached forever.
+/css/*
+  Cache-Control: public, max-age=31536000, immutable
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
