@@ -6,20 +6,55 @@
 <title>{{ $title }}</title>
 <meta name="description" content="{{ $desc }}">
 <meta name="author" content="{{ .Site.Params.author }}">
+{{- /* "Article" metadata only makes sense for dated posts. Standalone pages
+       (About) have no date, and used to emit published_time 0001-01-01. */ -}}
+{{- $isPost := and .IsPage (eq .Type "posts") (not .Date.IsZero) -}}
+{{- $is404 := eq .Kind "404" -}}
+{{- $image := (.Params.image | default .Site.Params.ogImage | default "favicon-512.png") | absURL -}}
+{{- if $is404 }}
+<meta name="robots" content="noindex">
+{{- else }}
 <link rel="canonical" href="{{ .Permalink }}">
+{{- end }}
 
 <!-- Open Graph / Twitter -->
-<meta property="og:type" content="{{ cond .IsPage "article" "website" }}">
+<meta property="og:type" content="{{ cond $isPost "article" "website" }}">
 <meta property="og:title" content="{{ $title }}">
 <meta property="og:description" content="{{ $desc }}">
+{{- if not $is404 }}
 <meta property="og:url" content="{{ .Permalink }}">
+{{- end }}
 <meta property="og:site_name" content="{{ .Site.Title }}">
-{{- if .IsPage }}
+<meta property="og:image" content="{{ $image }}">
+{{- if $isPost }}
 <meta property="article:published_time" content="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">
+{{- if gt .Lastmod .Date }}
+<meta property="article:modified_time" content="{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" }}">
+{{- end }}
 {{- end }}
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="{{ $title }}">
 <meta name="twitter:description" content="{{ $desc }}">
+<meta name="twitter:image" content="{{ $image }}">
+
+{{- if $isPost }}
+{{- /* Structured data so search engines can show author/date for posts.
+       jsonify escapes "<", ">" and "&", so this is safe inside <script>. */ -}}
+{{- $ld := dict
+      "@context" "https://schema.org"
+      "@type" "BlogPosting"
+      "headline" .Title
+      "description" $desc
+      "url" .Permalink
+      "mainEntityOfPage" .Permalink
+      "image" $image
+      "datePublished" (.Date.Format "2006-01-02T15:04:05Z07:00")
+      "dateModified" ((cond (gt .Lastmod .Date) .Lastmod .Date).Format "2006-01-02T15:04:05Z07:00")
+      "wordCount" .WordCount
+      "author" (dict "@type" "Person" "name" .Site.Params.author)
+      "publisher" (dict "@type" "Person" "name" .Site.Params.author) }}
+<script type="application/ld+json">{{ $ld | jsonify | safeJS }}</script>
+{{- end }}
 
 <meta name="theme-color" content="#0b0f16">
 
@@ -57,5 +92,3 @@
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
 
 <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" href="{{ "index.xml" | absURL }}">
-
-{{- with .OutputFormats.Get "html" }}{{ end -}}
