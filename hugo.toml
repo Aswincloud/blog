@@ -5,6 +5,14 @@ defaultContentLanguage = "en"
 # Home page shows posts; keep RSS/summaries tidy.
 summaryLength = 30
 
+# No post uses tags/categories, so don't publish empty /tags/ and /categories/
+# list pages (they were ending up in the sitemap). Remove this line to bring
+# taxonomies back.
+disableKinds = ["taxonomy", "term"]
+
+# Publish /robots.txt (layouts/robots.txt) so crawlers can find the sitemap.
+enableRobotsTXT = true
+
 [languages.en]
   locale = "en-us"
   weight = 1
@@ -15,6 +23,9 @@ summaryLength = 30
   tagline = "Self-hosted homelab, home automation, and the debugging behind it."
   # Shown in the footer / about. Leave blank to hide.
   github = "https://github.com/aswin"
+  # Fallback social-preview image (og:image). Override per post with
+  # `image: "/path.png"` in front matter.
+  ogImage = "favicon-512.png"
 
 [markup.highlight]
   style = "github-dark"

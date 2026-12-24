@@ -61,28 +61,56 @@
       if (!src) return;
       var text = src.textContent.replace(/\n$/, "");
 
-      var done = function () {
-        btn.classList.add("is-copied");
+      var flash = function (ok) {
+        btn.classList.toggle("is-copied", ok);
         var label = btn.querySelector(".label");
-        var prev = label ? label.textContent : null;
-        if (label) label.textContent = "Copied";
-        setTimeout(function () {
+        // Remember the idle label once, so rapid clicks can't capture
+        // "Copied" as the text to restore.
+        if (label && !btn.hasAttribute("data-label")) btn.setAttribute("data-label", label.textContent);
+        if (label) label.textContent = ok ? "Copied" : "Copy failed";
+        // The button's aria-label hides the visible label from screen
+        // readers, so announce the result through a live region instead.
+        announce(ok ? "Code copied to clipboard" : "Could not copy code");
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(function () {
           btn.classList.remove("is-copied");
-          if (label && prev !== null) label.textContent = prev;
+          if (label) label.textContent = btn.getAttribute("data-label");
         }, COPY_RESET);
+      };
+      var done = function () {
+        flash(true);
+      };
+      var failed = function () {
+        flash(false);
       };
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(done).catch(function () {
-          fallbackCopy(text, done);
+          fallbackCopy(text, done, failed);
         });
       } else {
-        fallbackCopy(text, done);
+        fallbackCopy(text, done, failed);
       }
     });
   });
 
-  function fallbackCopy(text, done) {
+  var live = null;
+  function announce(message) {
+    if (!live) {
+      live = document.createElement("div");
+      live.className = "sr-only";
+      live.setAttribute("role", "status");
+      live.setAttribute("aria-live", "polite");
+      document.body.appendChild(live);
+    }
+    // Clear first so repeating the same message is announced again.
+    live.textContent = "";
+    setTimeout(function () {
+      live.textContent = message;
+    }, 50);
+  }
+
+  function fallbackCopy(text, done, failed) {
     var ta = document.createElement("textarea");
     ta.value = text;
     ta.setAttribute("readonly", "");
@@ -100,6 +128,7 @@
     }
     document.body.removeChild(ta);
     if (ok) done();
+    else failed();
   }
 
   /* ---- Reading progress -------------------------------------------------- */

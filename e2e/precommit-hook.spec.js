@@ -1,0 +1,69 @@
+/**
+ * @file e2e/precommit-hook.spec.js
+ * @description Runs .githooks/pre-commit in a throwaway git repo to make sure
+ * the secret scanner actually looks at every kind of staged change.
+ */
+import { test, expect } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const HOOK = path.resolve('.githooks/pre-commit');
+// Assembled at runtime so no key-shaped string is ever stored in this repo.
+const KEY_SHAPED = ['AK', 'IA'].join('') + 'X'.repeat(16);
+
+function scratchRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hook-'));
+  const git = (...args) => {
+    const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+    expect(r.status, r.stderr).toBe(0);
+  };
+  git('init', '-q');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'user.name', 'test');
+  const write = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+  const runHook = () => spawnSync('bash', [HOOK], { cwd: dir, encoding: 'utf8' });
+  return { dir, git, write, runHook };
+}
+
+test.describe('pre-commit secret scan', () => {
+  let repo;
+  test.beforeEach(() => {
+    repo = scratchRepo();
+  });
+  test.afterEach(() => {
+    fs.rmSync(repo.dir, { recursive: true, force: true });
+  });
+
+  test('passes a clean commit', () => {
+    repo.write('post.md', 'nothing to see here\n');
+    repo.git('add', '.');
+    expect(repo.runHook().status).toBe(0);
+  });
+
+  test('blocks a key-shaped string in a new file', () => {
+    repo.write('post.md', `key ${KEY_SHAPED}\n`);
+    repo.git('add', '.');
+    const r = repo.runHook();
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('AWS access key in post.md');
+  });
+
+  test('blocks a key-shaped string added to a renamed file', () => {
+    const body = 'one\ntwo\nthree\nfour\nfive\nsix\n';
+    repo.write('old.md', body);
+    repo.git('add', '.');
+    repo.git('commit', '-q', '-m', 'init');
+    repo.git('mv', 'old.md', 'new.md');
+    repo.write('new.md', `${body}key ${KEY_SHAPED}\n`);
+    repo.git('add', '.');
+    expect(repo.runHook().status).toBe(1);
+  });
+
+  test('blocks a key-shaped string in a file with a non-ASCII name', () => {
+    repo.write('nöte.md', `key ${KEY_SHAPED}\n`);
+    repo.git('add', '.');
+    expect(repo.runHook().status).toBe(1);
+  });
+});

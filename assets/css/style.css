@@ -59,7 +59,7 @@
   --fg: #e6ebf2;
   --fg-strong: #f6f8fb;
   --muted: #9aa6b8;
-  --faint: #6b7688;
+  --faint: #7d889b; /* >= 4.5:1 on --bg, --bg-elev and --surface */
 
   --accent: hsl(var(--accent-h) var(--accent-s) 52%);
   --accent-hover: hsl(var(--accent-h) var(--accent-s) 60%);
@@ -89,10 +89,11 @@
   --fg: #26313f;
   --fg-strong: #0f172a;
   --muted: #566072;
-  --faint: #8a94a6;
+  --faint: #657084; /* >= 4.5:1 on --bg and --surface */
 
-  --accent: hsl(var(--accent-h) 68% 34%);
-  --accent-hover: hsl(var(--accent-h) 70% 28%);
+  /* 29% keeps green text (and white-on-green buttons) at >= 4.5:1 */
+  --accent: hsl(var(--accent-h) 68% 29%);
+  --accent-hover: hsl(var(--accent-h) 70% 24%);
   --accent-soft: hsl(var(--accent-h) 55% 92%);
   --accent-contrast: #ffffff;
 
@@ -568,6 +569,50 @@ main {
   opacity: 0.5;
 }
 
+/* ---- Table of contents (collapsed <details> above long posts) ------------- */
+.toc {
+  margin: 0 0 var(--space-l);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  font-size: 0.92rem;
+}
+.toc summary {
+  cursor: pointer;
+  padding: 0.7rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-radius: var(--radius);
+}
+.toc summary:hover {
+  color: var(--fg-strong);
+}
+.toc nav {
+  padding: 0 1rem 0.9rem;
+}
+.toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.toc ul ul {
+  padding-left: 1rem;
+  border-left: var(--border-w) solid var(--border);
+  margin: 0.15rem 0 0.35rem 0.15rem;
+}
+.toc a {
+  display: block;
+  padding: 0.22rem 0;
+  color: var(--muted);
+  text-decoration: none;
+}
+.toc a:hover {
+  color: var(--accent);
+}
+
 /* ---- Prose ---------------------------------------------------------------- */
 .prose {
   font-size: var(--step-0);
@@ -703,6 +748,12 @@ main {
 }
 .prose tbody tr:hover {
   background: var(--surface);
+}
+.prose .align-center {
+  text-align: center;
+}
+.prose .align-right {
+  text-align: right;
 }
 
 /* Figures */
@@ -1004,6 +1055,19 @@ main {
   box-shadow: 0 0 8px var(--accent);
 }
 
+/* Visually hidden, still read by assistive tech (copy-result announcements). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ---- Responsive ----------------------------------------------------------- */
 @media (max-width: 560px) {
   .nav__link {
@@ -1018,6 +1082,15 @@ main {
   .pager__item--next {
     text-align: left;
   }
+  /* Long inline code (entity ids, paths, URLs) must be allowed to wrap on a
+     phone, otherwise one unbreakable token makes the whole page scroll
+     sideways. */
+  .prose :not(pre) > code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
 }
 
 /* ---- Print ---------------------------------------------------------------- */
@@ -1027,6 +1100,8 @@ main {
   .progress,
   .article__back,
   .pager,
+  .toc,
+  .heading-anchor,
   .codeblock__copy {
     display: none !important;
   }

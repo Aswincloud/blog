@@ -10,7 +10,10 @@ fail=0
 hits=""
 
 # Only scan staged, added/changed text (not deletions), excluding this hook + denylist.
-staged=$(git diff --cached --name-only --diff-filter=ACM | grep -vE '^\.githooks/|^\.secrets-denylist$' || true)
+# R: a renamed-and-edited file is new content too. quotePath=false: without it
+# git prints non-ASCII names quoted/escaped, `git show` can't find them, and
+# the file is silently skipped.
+staged=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -vE '^\.githooks/|^\.secrets-denylist$' || true)
 [ -z "$staged" ] && exit 0
 
 report(){ fail=1; hits+="  ${RED}✗${RST} $1"$'\n'; }
