@@ -33,7 +33,10 @@ pattern "Private key block"       '-----BEGIN[ A-Z]*PRIVATE KEY-----'
 pattern "Cloudflare token"        '[A-Za-z0-9_-]{40}\.[A-Za-z0-9_-]{20,}'
 pattern "Private IPv4"            '(^|[^0-9])(192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})'
 pattern "password/psk assignment" '(password|passwd|psk|secret|api[_-]?key|token)["'"'"' ]*[:=]["'"'"' ]*[^ "'"'"'{<]{6,}'
-pattern "ESPHome/base64 32B key"  '[A-Za-z0-9+/]{43}='
+# Exactly 44 characters, i.e. a whole 32-byte value. Unanchored, this matched
+# the tail of every sha512 integrity hash and blocked all package-lock.json
+# commits, which teaches people to reach for --no-verify.
+pattern "ESPHome/base64 32B key"  '(^|[^A-Za-z0-9+/])[A-Za-z0-9+/]{43}=($|[^A-Za-z0-9+/=])'
 
 i=0
 while [ "$i" -lt "${#NAMES[@]}" ]; do

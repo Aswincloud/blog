@@ -72,6 +72,33 @@ test.describe('pre-commit secret scan', () => {
     }
   });
 
+  test('blocks a 32-byte base64 key but not a lockfile integrity hash', () => {
+    // 43 base64 characters plus one "=" is a 32-byte key (ESPHome API keys,
+    // WireGuard keys). Assembled at runtime, as above.
+    const key = `${'Ab3+'.repeat(10)}Ab3=`;
+    expect(key).toHaveLength(44);
+    repo.write('device.yaml', `api:\n  encryption:\n    key: "${key}"\n`);
+    repo.git('add', '.');
+    const blocked = repo.runHook();
+    expect(blocked.status).toBe(1);
+    expect(blocked.stdout).toContain('base64 32B key in device.yaml');
+    repo.git('rm', '-q', '-f', '--cached', 'device.yaml');
+    fs.rmSync(path.join(repo.dir, 'device.yaml'));
+
+    // The repo's real lockfile is full of 88-character sha512 hashes.
+    repo.write('package-lock.json', fs.readFileSync(path.resolve('package-lock.json'), 'utf8'));
+    repo.git('add', '.');
+    const lock = repo.runHook();
+    expect(lock.status, lock.stdout).toBe(0);
+  });
+
+  test('the installer does not trip the scanner it installs', () => {
+    repo.write('setup-hooks.sh', fs.readFileSync(path.resolve('setup-hooks.sh'), 'utf8'));
+    repo.git('add', '.');
+    const r = repo.runHook();
+    expect(r.status, r.stdout).toBe(0);
+  });
+
   test('reports each kind of finding once, by name', () => {
     repo.write('post.md', `key ${KEY_SHAPED}\nhost 192.168.${[1, 20].join('.')}\n`);
     repo.git('add', '.');
