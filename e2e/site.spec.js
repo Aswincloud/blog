@@ -191,6 +191,37 @@ test.describe('fonts', () => {
   });
 });
 
+test.describe('internal links', () => {
+  test('every internal link and #fragment points at something that exists', async ({ page }) => {
+    const pages = ['/', '/posts/', '/about/', '/404.html', ...postUrls()];
+    const ids = {}; // pathname -> ids present on that page
+    const links = []; // { from, pathname, hash }
+    for (const url of pages) {
+      await page.goto(url);
+      const found = await page.evaluate(() => ({
+        ids: [...document.querySelectorAll('[id]')].map((el) => el.id),
+        links: [...document.querySelectorAll('a[href]')]
+          .map((a) => new URL(a.getAttribute('href'), location.href))
+          .filter((u) => u.origin === location.origin)
+          .map((u) => ({ pathname: u.pathname, hash: decodeURIComponent(u.hash.slice(1)) })),
+      }));
+      // Key by where we ended up: the local server redirects /404.html to /404.
+      ids[new URL(page.url()).pathname] = found.ids;
+      for (const link of found.links) links.push({ from: url, ...link });
+    }
+
+    const broken = [];
+    for (const { from, pathname, hash } of links) {
+      const candidates = pathname.endsWith('/') ? [`${pathname}index.html`] : [pathname, `${pathname}.html`];
+      const exists = candidates.some((rel) => fs.existsSync(path.join(PUBLIC, rel)));
+      if (!exists) broken.push(`${from} -> ${pathname} (no such page)`);
+      else if (hash && ids[pathname] && !ids[pathname].includes(hash)) broken.push(`${from} -> ${pathname}#${hash} (no such id)`);
+    }
+    expect(links.length).toBeGreaterThan(50);
+    expect(broken, broken.join('\n')).toEqual([]);
+  });
+});
+
 test.describe('heading outline', () => {
   test('every page has exactly one h1 and never skips a level', async ({ page }) => {
     for (const url of ['/', '/posts/', '/about/', '/404.html', ...postUrls()]) {
