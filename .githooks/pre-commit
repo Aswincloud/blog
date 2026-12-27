@@ -19,24 +19,31 @@ staged=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACM
 report(){ fail=1; hits+="  ${RED}✗${RST} $1"$'\n'; }
 
 # --- Pattern checks (the shapes of common secrets) ---
-declare -A PATTERNS=(
-  ["GitHub token"]='ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}'
-  ["Telegram bot token"]='[0-9]{8,10}:[A-Za-z0-9_-]{35}'
-  ["Atlassian API token"]='ATATT3x[A-Za-z0-9_=-]{20,}'
-  ["AWS access key"]='AKIA[0-9A-Z]{16}'
-  ["Private key block"]='-----BEGIN[ A-Z]*PRIVATE KEY-----'
-  ["Cloudflare token"]='[A-Za-z0-9_-]{40}\.[A-Za-z0-9_-]{20,}'
-  ["Private IPv4"]='(^|[^0-9])(192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})'
-  ["password/psk assignment"]='(password|passwd|psk|secret|api[_-]?key|token)["'"'"' ]*[:=]["'"'"' ]*[^ "'"'"'{<]{6,}'
-  ["ESPHome/base64 32B key"]='[A-Za-z0-9+/]{43}='
-)
+# Two parallel indexed arrays rather than one associative array, which
+# needs bash 4+, and the bash that ships with macOS is 3.2, where the hook
+# could not load its patterns at all. Indexed arrays also give a stable order.
+NAMES=(); REGEXES=()
+pattern(){ NAMES+=("$1"); REGEXES+=("$2"); }
+# ghp_ personal, gho_ OAuth, ghu_/ghs_ app user/server, ghr_ refresh.
+pattern "GitHub token"            'gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}'
+pattern "Telegram bot token"      '[0-9]{8,10}:[A-Za-z0-9_-]{35}'
+pattern "Atlassian API token"     'ATATT3x[A-Za-z0-9_=-]{20,}'
+pattern "AWS access key"          'AKIA[0-9A-Z]{16}'
+pattern "Private key block"       '-----BEGIN[ A-Z]*PRIVATE KEY-----'
+pattern "Cloudflare token"        '[A-Za-z0-9_-]{40}\.[A-Za-z0-9_-]{20,}'
+pattern "Private IPv4"            '(^|[^0-9])(192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})'
+pattern "password/psk assignment" '(password|passwd|psk|secret|api[_-]?key|token)["'"'"' ]*[:=]["'"'"' ]*[^ "'"'"'{<]{6,}'
+pattern "ESPHome/base64 32B key"  '[A-Za-z0-9+/]{43}='
 
-for name in "${!PATTERNS[@]}"; do
+i=0
+while [ "$i" -lt "${#NAMES[@]}" ]; do
+  name=${NAMES[$i]}; regex=${REGEXES[$i]}
   while IFS= read -r f; do
     [ -z "$f" ] && continue
-    m=$(git show ":$f" 2>/dev/null | grep -nEi -e "${PATTERNS[$name]}" | head -3)
+    m=$(git show ":$f" 2>/dev/null | grep -nEi -e "$regex" | head -3)
     [ -n "$m" ] && report "$name in $f:"$'\n'"$(echo "$m" | sed 's/^/       /')"
   done <<< "$staged"
+  i=$((i + 1))
 done
 
 # --- Literal denylist (gitignored file with your exact known secrets) ---

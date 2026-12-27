@@ -61,6 +61,36 @@ test.describe('pre-commit secret scan', () => {
     expect(repo.runHook().status).toBe(1);
   });
 
+  test('blocks every GitHub token prefix, not just personal tokens', () => {
+    for (const prefix of ['ghp', 'gho', 'ghu', 'ghs', 'ghr']) {
+      // Assembled at runtime, as above.
+      repo.write('post.md', `value ${[prefix, 'A'.repeat(36)].join('_')}\n`);
+      repo.git('add', '.');
+      const r = repo.runHook();
+      expect(r.status, `${prefix}_ token was not blocked`).toBe(1);
+      expect(r.stdout).toContain('GitHub token in post.md');
+    }
+  });
+
+  test('reports each kind of finding once, by name', () => {
+    repo.write('post.md', `key ${KEY_SHAPED}\nhost 192.168.${[1, 20].join('.')}\n`);
+    repo.git('add', '.');
+    const r = repo.runHook();
+    expect(r.status).toBe(1);
+    expect(r.stdout.split('AWS access key in post.md').length - 1).toBe(1);
+    expect(r.stdout.split('Private IPv4 in post.md').length - 1).toBe(1);
+  });
+
+  test('sticks to bash 3.2 syntax so it also runs on stock macOS', () => {
+    // macOS ships bash 3.2: no associative arrays, mapfile/readarray, case
+    // conversion expansions or `&>>`. A hook that fails to load its patterns
+    // protects nothing.
+    const source = fs.readFileSync(HOOK, 'utf8');
+    for (const bash4Only of ['declare -A', 'local -A', 'mapfile', 'readarray', ',,}', '^^}', '&>>', 'coproc ']) {
+      expect(source.includes(bash4Only), `hook uses bash 4+ syntax: ${bash4Only}`).toBe(false);
+    }
+  });
+
   test('blocks a key-shaped string in a file with a non-ASCII name', () => {
     repo.write('nöte.md', `key ${KEY_SHAPED}\n`);
     repo.git('add', '.');
