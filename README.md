@@ -22,6 +22,10 @@ curl -fsSL "https://github.com/gohugoio/hugo/releases/download/v${VER}/hugo_exte
   | tar -xz -C ~/bin hugo
 ```
 
+Bumping Hugo: change `.hugo-version` **and** `.hugo-sha256` together (CI verifies the
+download against it; take the `linux-amd64.deb` line from the release's
+`hugo_<version>_checksums.txt`), plus `HUGO_VERSION` in Cloudflare.
+
 ## Deploy
 Hosted on **Cloudflare Pages** — every push to `main` auto-builds and publishes to https://blog.aswincloud.com.
 
