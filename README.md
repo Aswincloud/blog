@@ -31,6 +31,10 @@ Build settings (set in Cloudflare Pages):
 - Build output directory: `public`
 - Environment variable: `HUGO_VERSION = 0.163.3`
 
+`wrangler.jsonc` describes the same output for Cloudflare's static-asset hosting;
+its `not_found_handling: "404-page"` makes unknown URLs return Hugo's styled
+`404.html` (with a 404 status) rather than an empty response.
+
 ## Response headers
 `static/_headers` is copied to the build root and applied by Cloudflare: clickjacking
 / `<base>` / plugin protections, a referrer policy, a locked-down permissions policy,
