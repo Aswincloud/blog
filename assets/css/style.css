@@ -431,6 +431,7 @@ main {
   gap: var(--space-s);
   margin-bottom: var(--space-m);
 }
+.section-label h1,
 .section-label h2 {
   font-size: 0.82rem;
   text-transform: uppercase;
@@ -438,6 +439,9 @@ main {
   color: var(--faint);
   font-weight: 600;
   margin: 0;
+}
+.section-label--page {
+  margin-bottom: var(--space-l);
 }
 .section-label .rule {
   flex: 1;
@@ -1105,13 +1109,77 @@ main {
   .codeblock__copy {
     display: none !important;
   }
+  /* Paper is white whatever the on-screen theme. Re-point the colour tokens
+     at the light palette, otherwise dark mode prints its near-white headings
+     and bold text on white. (!important: the theme rules above are more
+     specific than a bare :root.) */
+  :root {
+    color-scheme: light !important;
+    --bg: #fff !important;
+    --bg-elev: #fff !important;
+    --surface: #fff !important;
+    --surface-2: #f2f5f9 !important;
+    --border: #cbd5e1 !important;
+    --border-strong: #94a3b8 !important;
+    --fg: #111 !important;
+    --fg-strong: #000 !important;
+    --muted: #444 !important;
+    --faint: #555 !important;
+    --accent: hsl(var(--accent-h) 68% 29%) !important;
+    --accent-soft: hsl(var(--accent-h) 55% 92%) !important;
+    --accent-contrast: #fff !important;
+    --link: hsl(206 80% 34%) !important;
+  }
   body {
     background: #fff;
     color: #000;
   }
+  /* Code blocks keep their dark frame, so their backgrounds must print too:
+     browsers drop backgrounds by default, leaving pale text on white. */
+  .codeblock,
+  .codeblock * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   .codeblock {
     border: 1px solid #ccc;
     box-shadow: none;
+  }
+  /* Nothing can be scrolled on paper: wrap long lines instead of clipping. */
+  .codeblock pre,
+  .codeblock pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* Chroma renders each line as a flex row; flex items don't wrap. */
+  .codeblock pre code > span {
+    display: block !important;
+  }
+  .prose h2,
+  .prose h3 {
+    break-after: avoid;
+  }
+  .prose figure,
+  .prose img,
+  .prose tr {
+    break-inside: avoid;
+  }
+  .flow svg {
+    min-width: 0;
+  }
+  /* A link is useless on paper without its address. */
+  .prose a[data-external]::after {
+    content: " (" attr(href) ")";
+    display: inline;
+    width: auto;
+    height: auto;
+    margin: 0;
+    background: none;
+    -webkit-mask: none;
+    mask: none;
+    opacity: 1;
+    font-weight: 400;
+    overflow-wrap: anywhere;
   }
 }
 
