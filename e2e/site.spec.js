@@ -105,6 +105,11 @@ test.describe('posts', () => {
     const toc = page.locator('details.toc');
     await expect(toc).toBeVisible();
     await toc.locator('summary').click();
+    // Every navigation landmark on the page needs its own name.
+    await expect(page.getByRole('navigation', { name: 'On this page' })).toBeVisible();
+    const names = await page.locator('nav').evaluateAll((navs) => navs.map((n) => n.getAttribute('aria-label')));
+    expect(names.every(Boolean)).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
     const first = toc.locator('a').first();
     const href = await first.getAttribute('href');
     expect(href).toMatch(/^#.+/);
