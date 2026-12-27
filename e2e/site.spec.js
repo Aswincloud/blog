@@ -145,6 +145,21 @@ test.describe('posts', () => {
     }
   });
 
+  test('a same-day sequel is ordered after the post it follows', async ({ page }) => {
+    // Both printer posts are dated the same day; without a time of day Hugo
+    // falls back to title order and listed part one as the newer post.
+    const first = '/posts/ble-printer-on-the-edge/';
+    const sequel = '/posts/thermal-printer-measure-dont-infer/';
+    await page.goto('/');
+    const order = await page.locator('a.card').evaluateAll((cards) => cards.map((a) => a.getAttribute('href')));
+    expect(order.indexOf(sequel)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(sequel)).toBeLessThan(order.indexOf(first));
+
+    await page.goto(sequel);
+    await expect(page.locator('.pager__item--next')).toHaveAttribute('href', first);
+    await expect(page.locator('.article__meta time').first()).toHaveText('August 12, 2026');
+  });
+
   test('an edited post shows its updated date', async ({ page }) => {
     await page.goto('/posts/daily-ttnn-perf-monitoring/');
     await expect(page.locator('.article__meta')).toContainText(/Updated [A-Z][a-z]+ \d{1,2}, \d{4}/);
