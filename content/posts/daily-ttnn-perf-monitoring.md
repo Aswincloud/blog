@@ -29,7 +29,7 @@ There were three obstacles:
 
 ## How it's wired
 
-<figure class="flow">
+<figure class="flow" tabindex="0">
 <svg viewBox="0 0 760 470" role="img" aria-label="Architecture: a dispatch box rebases and dispatches on tt-metal and starts the dashboard monitor; tt-metal jobs curl test scripts from the dashboard repo; the dashboard repo downloads artifacts and lands a PR, which Cloudflare deploys; the Worker serves the dashboard and emails alerts.">
   <defs>
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -119,7 +119,7 @@ At 05:00 IST a read-only **freshness check** confirms that all eight combos have
 
 Until November, all of this ran from a single GitHub Actions workflow in my repo, using one classic personal access token, `TT_METAL_PAT`, that could push to and dispatch on tt-metal.
 
-<figure class="flow">
+<figure class="flow" tabindex="0">
 <svg viewBox="0 0 760 170" role="img" aria-label="Before: the dashboard repo held a PAT that pushed to and dispatched on tt-metal. After the PAT ban that path is cut.">
   <defs>
     <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker>
