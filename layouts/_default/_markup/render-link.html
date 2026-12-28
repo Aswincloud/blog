@@ -5,3 +5,5 @@
   {{- if $external }} data-external target="_blank" rel="noopener noreferrer"{{ end }}>
   {{- .Text | safeHTML -}}
 </a>
+{{- /* Trim the file's trailing newline: it rendered as a stray space between
+       a link and the punctuation after it ("ESPHome , reporting to"). */ -}}

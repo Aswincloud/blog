@@ -14,7 +14,7 @@
   </div>
   <div class="post-list">
     {{- range $posts -}}
-      {{ partial "post-card.html" . }}
+      {{ partial "post-card.html" (dict "page" . "level" 3) }}
     {{- end -}}
   </div>
 </section>

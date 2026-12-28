@@ -1,6 +1,6 @@
 ---
 title: "The thermal printer that taught me to measure instead of infer"
-date: 2026-08-12
+date: 2026-08-12T12:00:00Z
 description: "Eight rounds of guessing at a 58mm printer's geometry, a corruption bug I confidently blamed on the wrong command and then wrote a warning comment about, two calibration prints I designed so badly they destroyed their own evidence, and the moment I stopped reasoning and printed a ruler."
 slug: "thermal-printer-measure-dont-infer"
 ---

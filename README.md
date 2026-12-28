@@ -22,6 +22,10 @@ curl -fsSL "https://github.com/gohugoio/hugo/releases/download/v${VER}/hugo_exte
   | tar -xz -C ~/bin hugo
 ```
 
+Bumping Hugo: change `.hugo-version` **and** `.hugo-sha256` together (CI verifies the
+download against it; take the `linux-amd64.deb` line from the release's
+`hugo_<version>_checksums.txt`), plus `HUGO_VERSION` in Cloudflare.
+
 ## Deploy
 Hosted on **Cloudflare Pages** — every push to `main` auto-builds and publishes to https://blog.aswincloud.com.
 
@@ -30,6 +34,10 @@ Build settings (set in Cloudflare Pages):
 - Build command: `hugo --gc --minify`
 - Build output directory: `public`
 - Environment variable: `HUGO_VERSION = 0.163.3`
+
+`wrangler.jsonc` describes the same output for Cloudflare's static-asset hosting;
+its `not_found_handling: "404-page"` makes unknown URLs return Hugo's styled
+`404.html` (with a 404 status) rather than an empty response.
 
 ## Response headers
 `static/_headers` is copied to the build root and applied by Cloudflare: clickjacking

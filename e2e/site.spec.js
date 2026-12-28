@@ -105,6 +105,11 @@ test.describe('posts', () => {
     const toc = page.locator('details.toc');
     await expect(toc).toBeVisible();
     await toc.locator('summary').click();
+    // Every navigation landmark on the page needs its own name.
+    await expect(page.getByRole('navigation', { name: 'On this page' })).toBeVisible();
+    const names = await page.locator('nav').evaluateAll((navs) => navs.map((n) => n.getAttribute('aria-label')));
+    expect(names.every(Boolean)).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
     const first = toc.locator('a').first();
     const href = await first.getAttribute('href');
     expect(href).toMatch(/^#.+/);
@@ -124,6 +129,40 @@ test.describe('posts', () => {
     await expect(region.locator('table')).toBeVisible();
     await expect(region).toHaveAttribute('tabindex', '0');
     await expect(region).toHaveAttribute('role', 'region');
+  });
+
+  test('wide inline diagrams can be scrolled from the keyboard', async ({ page }) => {
+    await page.goto('/posts/daily-ttnn-perf-monitoring/');
+    const figures = page.locator('figure.flow');
+    expect(await figures.count()).toBeGreaterThan(0);
+    for (const figure of await figures.all()) {
+      await expect(figure).toHaveAttribute('tabindex', '0');
+    }
+  });
+
+  test('links are not followed by a stray space before punctuation', () => {
+    // The link render hook used to end in a newline, which the browser showed
+    // as a space: "ESPHome , reporting to".
+    for (const url of postUrls()) {
+      const html = read(path.join(url, 'index.html'));
+      const stray = html.match(/<\/a>\s[,.;:!?)]/g) || [];
+      expect(stray, `${url} has whitespace between a link and punctuation`).toEqual([]);
+    }
+  });
+
+  test('a same-day sequel is ordered after the post it follows', async ({ page }) => {
+    // Both printer posts are dated the same day; without a time of day Hugo
+    // falls back to title order and listed part one as the newer post.
+    const first = '/posts/ble-printer-on-the-edge/';
+    const sequel = '/posts/thermal-printer-measure-dont-infer/';
+    await page.goto('/');
+    const order = await page.locator('a.card').evaluateAll((cards) => cards.map((a) => a.getAttribute('href')));
+    expect(order.indexOf(sequel)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(sequel)).toBeLessThan(order.indexOf(first));
+
+    await page.goto(sequel);
+    await expect(page.locator('.pager__item--next')).toHaveAttribute('href', first);
+    await expect(page.locator('.article__meta time').first()).toHaveText('August 12, 2026');
   });
 
   test('an edited post shows its updated date', async ({ page }) => {
@@ -155,6 +194,88 @@ test.describe('fonts', () => {
     expect(loaded).toContain('inter');
     expect(loaded).toContain('jetbrains mono');
   });
+});
+
+test.describe('internal links', () => {
+  test('every internal link and #fragment points at something that exists', async ({ page }) => {
+    const pages = ['/', '/posts/', '/about/', '/404.html', ...postUrls()];
+    const ids = {}; // pathname -> ids present on that page
+    const links = []; // { from, pathname, hash }
+    for (const url of pages) {
+      await page.goto(url);
+      const found = await page.evaluate(() => ({
+        ids: [...document.querySelectorAll('[id]')].map((el) => el.id),
+        links: [...document.querySelectorAll('a[href]')]
+          .map((a) => new URL(a.getAttribute('href'), location.href))
+          .filter((u) => u.origin === location.origin)
+          .map((u) => ({ pathname: u.pathname, hash: decodeURIComponent(u.hash.slice(1)) })),
+      }));
+      // Key by where we ended up: the local server redirects /404.html to /404.
+      ids[new URL(page.url()).pathname] = found.ids;
+      for (const link of found.links) links.push({ from: url, ...link });
+    }
+
+    const broken = [];
+    for (const { from, pathname, hash } of links) {
+      const candidates = pathname.endsWith('/') ? [`${pathname}index.html`] : [pathname, `${pathname}.html`];
+      const exists = candidates.some((rel) => fs.existsSync(path.join(PUBLIC, rel)));
+      if (!exists) broken.push(`${from} -> ${pathname} (no such page)`);
+      else if (hash && ids[pathname] && !ids[pathname].includes(hash)) broken.push(`${from} -> ${pathname}#${hash} (no such id)`);
+    }
+    expect(links.length).toBeGreaterThan(50);
+    expect(broken, broken.join('\n')).toEqual([]);
+  });
+});
+
+test.describe('heading outline', () => {
+  test('every page has exactly one h1 and never skips a level', async ({ page }) => {
+    for (const url of ['/', '/posts/', '/about/', '/404.html', ...postUrls()]) {
+      await page.goto(url);
+      const levels = await page
+        .locator('h1, h2, h3, h4, h5, h6')
+        .evaluateAll((els) => els.map((el) => Number(el.tagName[1])));
+      expect(levels.filter((l) => l === 1), `${url} should have one <h1>`).toHaveLength(1);
+      expect(levels[0], `${url} should start with its <h1>`).toBe(1);
+      for (let i = 1; i < levels.length; i++) {
+        expect(levels[i] - levels[i - 1], `${url} jumps from h${levels[i - 1]} to h${levels[i]}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  test('the posts list is titled by its h1 and lines up with the cards', async ({ page }) => {
+    await page.goto('/posts/');
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText('Posts');
+    const headingBox = await heading.boundingBox();
+    const cardBox = await page.locator('.card').first().boundingBox();
+    expect(Math.abs(headingBox.x - cardBox.x)).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe('print', () => {
+  // Relative luminance of a computed `rgb(...)` colour (0 = black, 1 = white).
+  const luminance = (rgb) => {
+    const [r, g, b] = rgb
+      .slice(rgb.indexOf('(') + 1)
+      .split(',')
+      .map((v) => parseFloat(v) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  for (const theme of ['dark', 'light']) {
+    test(`text stays dark on white paper when printing from the ${theme} theme`, async ({ page }) => {
+      await page.emulateMedia({ media: 'print', colorScheme: theme });
+      await page.goto(LONG_POST);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('.site-header')).toBeHidden();
+      for (const selector of ['.article__title', '.article__meta', '.prose p', '.prose h2', '.prose strong', '.prose a', '.prose th']) {
+        const color = await page.locator(selector).first().evaluate((el) => getComputedStyle(el).color);
+        // < 0.18 luminance is >= 4.5:1 contrast against white.
+        expect(luminance(color), `${selector} prints as ${color}`).toBeLessThan(0.18);
+      }
+    });
+  }
 });
 
 test.describe('mobile layout', () => {
@@ -217,6 +338,23 @@ test.describe('build output', () => {
     expect(sitemap).not.toContain('/categories/');
     expect(fs.existsSync(path.join(PUBLIC, 'tags'))).toBe(false);
     expect(read('robots.txt')).toMatch(/^Sitemap: https:\/\/.+\/sitemap\.xml$/m);
+  });
+
+  test('unknown URLs are answered with the 404 page', async ({ request }) => {
+    // Locally: `serve` falls back to /404.html, like the deployed site should.
+    const response = await request.get('/definitely/not-a-page/');
+    expect(response.status()).toBe(404);
+    expect(await response.text()).toContain('This node is offline');
+
+    // Deployed: Workers static assets only does that when asked to. Without
+    // this setting a missing page is an empty response.
+    const config = fs
+      .readFileSync('wrangler.jsonc', 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('//'))
+      .join('\n');
+    expect(JSON.parse(config).assets.not_found_handling).toBe('404-page');
+    expect(fs.existsSync(path.join(PUBLIC, '404.html'))).toBe(true);
   });
 
   test('_headers ships security headers and long-lived asset caching', () => {

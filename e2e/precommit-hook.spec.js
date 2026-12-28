@@ -61,6 +61,63 @@ test.describe('pre-commit secret scan', () => {
     expect(repo.runHook().status).toBe(1);
   });
 
+  test('blocks every GitHub token prefix, not just personal tokens', () => {
+    for (const prefix of ['ghp', 'gho', 'ghu', 'ghs', 'ghr']) {
+      // Assembled at runtime, as above.
+      repo.write('post.md', `value ${[prefix, 'A'.repeat(36)].join('_')}\n`);
+      repo.git('add', '.');
+      const r = repo.runHook();
+      expect(r.status, `${prefix}_ token was not blocked`).toBe(1);
+      expect(r.stdout).toContain('GitHub token in post.md');
+    }
+  });
+
+  test('blocks a 32-byte base64 key but not a lockfile integrity hash', () => {
+    // 43 base64 characters plus one "=" is a 32-byte key (ESPHome API keys,
+    // WireGuard keys). Assembled at runtime, as above.
+    const key = `${'Ab3+'.repeat(10)}Ab3=`;
+    expect(key).toHaveLength(44);
+    repo.write('device.yaml', `api:\n  encryption:\n    key: "${key}"\n`);
+    repo.git('add', '.');
+    const blocked = repo.runHook();
+    expect(blocked.status).toBe(1);
+    expect(blocked.stdout).toContain('base64 32B key in device.yaml');
+    repo.git('rm', '-q', '-f', '--cached', 'device.yaml');
+    fs.rmSync(path.join(repo.dir, 'device.yaml'));
+
+    // The repo's real lockfile is full of 88-character sha512 hashes.
+    repo.write('package-lock.json', fs.readFileSync(path.resolve('package-lock.json'), 'utf8'));
+    repo.git('add', '.');
+    const lock = repo.runHook();
+    expect(lock.status, lock.stdout).toBe(0);
+  });
+
+  test('the installer does not trip the scanner it installs', () => {
+    repo.write('setup-hooks.sh', fs.readFileSync(path.resolve('setup-hooks.sh'), 'utf8'));
+    repo.git('add', '.');
+    const r = repo.runHook();
+    expect(r.status, r.stdout).toBe(0);
+  });
+
+  test('reports each kind of finding once, by name', () => {
+    repo.write('post.md', `key ${KEY_SHAPED}\nhost 192.168.${[1, 20].join('.')}\n`);
+    repo.git('add', '.');
+    const r = repo.runHook();
+    expect(r.status).toBe(1);
+    expect(r.stdout.split('AWS access key in post.md').length - 1).toBe(1);
+    expect(r.stdout.split('Private IPv4 in post.md').length - 1).toBe(1);
+  });
+
+  test('sticks to bash 3.2 syntax so it also runs on stock macOS', () => {
+    // macOS ships bash 3.2: no associative arrays, mapfile/readarray, case
+    // conversion expansions or `&>>`. A hook that fails to load its patterns
+    // protects nothing.
+    const source = fs.readFileSync(HOOK, 'utf8');
+    for (const bash4Only of ['declare -A', 'local -A', 'mapfile', 'readarray', ',,}', '^^}', '&>>', 'coproc ']) {
+      expect(source.includes(bash4Only), `hook uses bash 4+ syntax: ${bash4Only}`).toBe(false);
+    }
+  });
+
   test('blocks a key-shaped string in a file with a non-ASCII name', () => {
     repo.write('nöte.md', `key ${KEY_SHAPED}\n`);
     repo.git('add', '.');

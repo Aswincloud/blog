@@ -3,6 +3,9 @@
   "compatibility_date": "2026-07-01",
   // Hugo builds the static site into ./public; Workers serves it as static assets.
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    // Serve Hugo's /404.html (with a 404 status) for unknown paths. Without
+    // this, Workers static assets answers a missing page with an empty body.
+    "not_found_handling": "404-page"
   }
 }

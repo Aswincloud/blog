@@ -27,7 +27,9 @@
   {{- if and (not .Params.hidemeta) (ne .Params.toc false) (ge (len (findRE `<li>` .TableOfContents)) 4) }}
   <details class="toc">
     <summary>On this page</summary>
-    {{ .TableOfContents }}
+    {{- /* Hugo emits a bare <nav>; name the landmark so screen readers can tell
+           it from the "Primary" and "More posts" navigation. */}}
+    {{ replace .TableOfContents `<nav id="TableOfContents">` `<nav id="TableOfContents" aria-label="On this page">` | safeHTML }}
   </details>
   {{- end }}
 

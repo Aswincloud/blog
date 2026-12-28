@@ -1,17 +1,17 @@
 {{ define "main" }}
 {{- $posts := .RegularPages -}}
-<div class="page">
-  <div class="section-label" style="margin-bottom: var(--space-l)">
-    <h2>{{ .Title }}</h2>
-    <span class="rule" aria-hidden="true"></span>
-    <span class="count">{{ len $posts }}</span>
-  </div>
-  {{- with .Content }}<div class="prose" style="margin-bottom: var(--space-l)">{{ . }}</div>{{ end -}}
+{{- /* Same left-aligned header as the home page's "Latest posts" label, but as
+       the page's <h1>: a list page has no other top-level heading. */ -}}
+<div class="section-label section-label--page">
+  <h1>{{ .Title }}</h1>
+  <span class="rule" aria-hidden="true"></span>
+  <span class="count">{{ len $posts }}</span>
 </div>
+{{- with .Content }}<div class="prose" style="max-width: var(--measure); margin-bottom: var(--space-l)">{{ . }}</div>{{ end -}}
 
 <div class="post-list">
   {{- range $posts -}}
-    {{ partial "post-card.html" . }}
+    {{ partial "post-card.html" (dict "page" . "level" 2) }}
   {{- else -}}
     <p style="color: var(--muted)">No posts yet.</p>
   {{- end -}}
