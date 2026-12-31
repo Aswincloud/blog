@@ -106,6 +106,47 @@
   --selection: hsl(var(--accent-h) 60% 84%);
 }
 
+/* ---- Without JavaScript --------------------------------------------------- */
+/* The inline script in <head> normally picks the theme. If it never runs, the
+   page would be dark for everyone, so follow the OS here instead. Keep these
+   values identical to the light theme above (an e2e test compares them). */
+@media (prefers-color-scheme: light) {
+  :root:not(.js) {
+    color-scheme: light;
+
+    --bg: #fbfcfe;
+    --bg-elev: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f2f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+
+    --fg: #26313f;
+    --fg-strong: #0f172a;
+    --muted: #566072;
+    --faint: #657084; /* >= 4.5:1 on --bg and --surface */
+
+    /* 29% keeps green text (and white-on-green buttons) at >= 4.5:1 */
+    --accent: hsl(var(--accent-h) 68% 29%);
+    --accent-hover: hsl(var(--accent-h) 70% 24%);
+    --accent-soft: hsl(var(--accent-h) 55% 92%);
+    --accent-contrast: #ffffff;
+
+    --link: hsl(206 80% 42%);
+    --link-hover: hsl(206 85% 34%);
+
+    --shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 10px 30px -16px rgb(15 23 42 / 0.18);
+    --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.08), 0 20px 50px -20px rgb(15 23 42 / 0.28);
+
+    --selection: hsl(var(--accent-h) 60% 84%);
+  }
+}
+/* Controls that do nothing without JavaScript. */
+:root:not(.js) .theme-toggle,
+:root:not(.js) .codeblock__copy {
+  display: none;
+}
+
 /* ---- Reset & base --------------------------------------------------------- */
 *,
 *::before,

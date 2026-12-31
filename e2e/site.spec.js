@@ -76,6 +76,61 @@ test.describe('theme toggle', () => {
   });
 });
 
+test.describe('without JavaScript', () => {
+  /** Every design token declared in the stylesheet, e.g. "--bg". */
+  const tokens = () => [
+    ...new Set(fs.readFileSync(path.resolve('assets/css/style.css'), 'utf8').match(/--[a-z0-9-]+(?=:)/g)),
+  ];
+  const readTokens = (page, names) =>
+    page.evaluate((list) => {
+      const style = getComputedStyle(document.documentElement);
+      return Object.fromEntries([...list.map((name) => [name, style.getPropertyValue(name).trim()]), ['color-scheme', style.colorScheme]]);
+    }, names);
+
+  test('the page follows the OS theme, with the same colours as the scripted light theme', async ({ browser }) => {
+    const scripted = await browser.newContext({ colorScheme: 'light' });
+    const withJs = await scripted.newPage();
+    await withJs.goto(LONG_POST);
+    await expect(withJs.locator('html')).toHaveAttribute('data-theme', 'light');
+    const expected = await readTokens(withJs, tokens());
+    expect(expected['--bg']).toBe('#fbfcfe');
+    await scripted.close();
+
+    const plain = await browser.newContext({ colorScheme: 'light', javaScriptEnabled: false });
+    const noJs = await plain.newPage();
+    await noJs.goto(LONG_POST);
+    expect(await readTokens(noJs, tokens())).toEqual(expected);
+    await plain.close();
+
+    const dark = await browser.newContext({ colorScheme: 'dark', javaScriptEnabled: false });
+    const noJsDark = await dark.newPage();
+    await noJsDark.goto(LONG_POST);
+    expect((await readTokens(noJsDark, ['--bg']))['--bg']).toBe('#0b0f16');
+    await dark.close();
+  });
+
+  test('controls that need JavaScript are not shown', async ({ browser }) => {
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    const page = await plain.newPage();
+    await page.goto(LONG_POST);
+    await expect(page.locator('.codeblock').first()).toBeVisible();
+    await expect(page.locator('.theme-toggle')).toBeHidden();
+    await expect(page.locator('.codeblock__copy').first()).toBeHidden();
+    // The rest of the page does not depend on scripts.
+    await expect(page.locator('.nav__link').first()).toBeVisible();
+    await page.locator('.toc summary').click();
+    await expect(page.locator('.toc nav a').first()).toBeVisible();
+    await plain.close();
+
+    const scripted = await browser.newContext();
+    const withJs = await scripted.newPage();
+    await withJs.goto(LONG_POST);
+    await expect(withJs.locator('.theme-toggle')).toBeVisible();
+    await expect(withJs.locator('.codeblock__copy').first()).toBeVisible();
+    await scripted.close();
+  });
+});
+
 test.describe('posts', () => {
   test('copy button puts the code block source on the clipboard', async ({ browser }) => {
     const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
