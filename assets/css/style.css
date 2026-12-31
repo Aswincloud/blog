@@ -106,6 +106,47 @@
   --selection: hsl(var(--accent-h) 60% 84%);
 }
 
+/* ---- Without JavaScript --------------------------------------------------- */
+/* The inline script in <head> normally picks the theme. If it never runs, the
+   page would be dark for everyone, so follow the OS here instead. Keep these
+   values identical to the light theme above (an e2e test compares them). */
+@media (prefers-color-scheme: light) {
+  :root:not(.js) {
+    color-scheme: light;
+
+    --bg: #fbfcfe;
+    --bg-elev: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f2f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+
+    --fg: #26313f;
+    --fg-strong: #0f172a;
+    --muted: #566072;
+    --faint: #657084; /* >= 4.5:1 on --bg and --surface */
+
+    /* 29% keeps green text (and white-on-green buttons) at >= 4.5:1 */
+    --accent: hsl(var(--accent-h) 68% 29%);
+    --accent-hover: hsl(var(--accent-h) 70% 24%);
+    --accent-soft: hsl(var(--accent-h) 55% 92%);
+    --accent-contrast: #ffffff;
+
+    --link: hsl(206 80% 42%);
+    --link-hover: hsl(206 85% 34%);
+
+    --shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 10px 30px -16px rgb(15 23 42 / 0.18);
+    --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.08), 0 20px 50px -20px rgb(15 23 42 / 0.28);
+
+    --selection: hsl(var(--accent-h) 60% 84%);
+  }
+}
+/* Controls that do nothing without JavaScript. */
+:root:not(.js) .theme-toggle,
+:root:not(.js) .codeblock__copy {
+  display: none;
+}
+
 /* ---- Reset & base --------------------------------------------------------- */
 *,
 *::before,
@@ -480,17 +521,11 @@ main {
   box-shadow: var(--shadow-lift);
 }
 .card__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+  --sep: 1.45rem;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   color: var(--faint);
   margin-bottom: 0.55rem;
-}
-.card__meta .dot {
-  opacity: 0.5;
 }
 .card__title {
   font-size: var(--step-1);
@@ -561,15 +596,37 @@ main {
   margin: 0 0 var(--space-s);
 }
 .article__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
+  --sep: 1.6rem;
   font-family: var(--font-mono);
   font-size: 0.82rem;
   color: var(--muted);
 }
-.article__meta .dot {
+
+/* Dot-separated rows (card meta, article meta, footer). Each item draws the
+   separator in front of itself, and the row is shifted left by one separator
+   and clipped there. So the first item's dot is never seen, and neither is
+   the dot of an item that wraps to the start of a new line: a narrow screen
+   used to leave a "·" dangling at the end of one line or the start of the
+   next. */
+.card__meta,
+.article__meta,
+.site-footer__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 0.2rem;
+  margin-left: calc(-1 * var(--sep));
+  clip-path: inset(0 0 0 var(--sep));
+}
+.card__meta > ::before,
+.article__meta > ::before,
+.site-footer__meta > ::before {
+  content: "·";
+  content: "·" / ""; /* decorative: keep it out of the accessibility tree */
+  flex: none;
+  display: inline-block;
+  width: var(--sep);
+  text-align: center;
   opacity: 0.5;
 }
 
@@ -674,6 +731,12 @@ main {
 .heading-anchor:focus-visible {
   opacity: 1;
 }
+/* Touch screens cannot hover, so the link would never appear there. */
+@media (hover: none) {
+  .heading-anchor {
+    opacity: 1;
+  }
+}
 .heading-anchor:hover {
   color: var(--accent);
   text-decoration: none;
@@ -693,6 +756,17 @@ main {
   mask: no-repeat center/contain
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M9 7h8v8'/%3E%3C/svg%3E");
   opacity: 0.55;
+}
+
+/* Forced colours (Windows High Contrast) repaint every background with the
+   page colour, which erased the arrow, a masked background, and left a blank
+   gap after each external link. Paint it in the system link colour instead. */
+@media (forced-colors: active) {
+  .prose a[data-external]::after {
+    forced-color-adjust: none;
+    background-color: LinkText;
+    opacity: 1;
+  }
 }
 
 /* Inline code */
@@ -1026,17 +1100,14 @@ main {
   gap: var(--space-s);
 }
 .site-footer__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.site-footer__meta .dot {
-  opacity: 0.5;
+  --sep: 1.3rem;
 }
 .site-footer__links {
   display: flex;
-  gap: var(--space-s);
+  /* Six links do not fit on one line of a 320px screen (or a desktop window
+     zoomed to 400%); without wrapping they made every page scroll sideways. */
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-s);
 }
 .site-footer a {
   color: var(--muted);
@@ -1047,9 +1118,13 @@ main {
 .uptime {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  --gap: 0.4rem;
+  gap: var(--gap);
   font-family: var(--font-mono);
   font-size: 0.8rem;
+}
+.uptime::before {
+  margin-right: calc(-1 * var(--gap)); /* the separator is not part of the gap rhythm */
 }
 .uptime .status-dot {
   width: 8px;

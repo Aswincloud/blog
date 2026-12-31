@@ -10,7 +10,6 @@
 <a class="card" href="{{ .RelPermalink }}">
   <div class="card__meta">
     <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "Jan 2, 2006" }}</time>
-    <span class="dot" aria-hidden="true">·</span>
     <span>{{ .ReadingTime }} min read</span>
   </div>
   {{ printf "<h%d class=\"card__title\">" $level | safeHTML }}{{ .Title }}{{ printf "</h%d>" $level | safeHTML }}

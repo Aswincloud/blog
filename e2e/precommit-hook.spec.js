@@ -108,6 +108,73 @@ test.describe('pre-commit secret scan', () => {
     expect(r.stdout.split('Private IPv4 in post.md').length - 1).toBe(1);
   });
 
+  test('blocks other common token shapes', () => {
+    // Each sample is assembled at runtime, as above.
+    const b64 = (n) => 'Ab1_'.repeat(Math.ceil(n / 4)).slice(0, n);
+    const samples = {
+      JWT: ['eyJ' + b64(20), 'eyJ' + b64(40), b64(43)].join('.'),
+      'Slack token': ['xoxb', '1234567890', b64(24).replace(/_/g, 'x')].join('-'),
+      'Google API key': 'AI' + 'za' + b64(35),
+      'npm token': ['npm', 'a1'.repeat(18)].join('_'),
+      'Tailscale key': ['tskey', 'auth', 'k' + 'A1'.repeat(8), 'B2'.repeat(12)].join('-'),
+      'LLM API key': ['sk', 'ant', b64(40)].join('-'),
+      'Stripe live key': ['sk', 'live', 'a1'.repeat(12)].join('_'),
+    };
+    for (const [name, value] of Object.entries(samples)) {
+      repo.write('post.md', `Authorization: Bearer ${value}\n`);
+      repo.git('add', '.');
+      const r = repo.runHook();
+      expect(r.status, `${name} was not blocked`).toBe(1);
+      expect(r.stdout).toContain(`${name} in post.md`);
+    }
+  });
+
+  test('checks the lines a commit adds, not lines that were already there', () => {
+    // A post with a code sample the "assignment" pattern matches. It has to
+    // stay editable, or every later fix to it needs --no-verify.
+    const sample = ['const to', 'ken = opts?.carrierToken;'].join('');
+    repo.write('post.md', `intro\n${sample}\noutro\n`);
+    repo.git('add', '.');
+    expect(repo.runHook().status, 'the sample itself is flagged when first added').toBe(1);
+    repo.git('commit', '-q', '--no-verify', '-m', 'init');
+
+    repo.write('post.md', `intro, reworded\n${sample}\noutro\nand a new ending\n`);
+    repo.git('add', '.');
+    const edit = repo.runHook();
+    expect(edit.status, edit.stdout).toBe(0);
+
+    // ...but a key added to that same file is still caught, and reported
+    // with its line number in the file.
+    repo.write('post.md', `intro\n${sample}\noutro\n\nkey ${KEY_SHAPED}\n`);
+    repo.git('add', '.');
+    const leak = repo.runHook();
+    expect(leak.status).toBe(1);
+    expect(leak.stdout).toContain('AWS access key in post.md');
+    expect(leak.stdout).toContain(`5:key ${KEY_SHAPED}`);
+    expect(leak.stdout).not.toContain('assignment');
+  });
+
+  test('a known secret from the denylist is blocked wherever it sits in the file', () => {
+    repo.write('.secrets-denylist', '# comment\ndenylisted-example-string\n');
+    repo.write('post.md', 'it says denylisted-example-string\n');
+    repo.git('add', 'post.md');
+    expect(repo.runHook().status).toBe(1);
+    repo.git('commit', '-q', '--no-verify', '-m', 'init');
+    repo.write('post.md', 'it says denylisted-example-string\nunrelated edit\n');
+    repo.git('add', 'post.md');
+    const r = repo.runHook();
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('KNOWN SECRET (denylist) in post.md');
+  });
+
+  test('scans binary files without warnings', () => {
+    repo.write('font.woff2', fs.readFileSync(path.resolve('assets/fonts/inter-latin-wght-normal.woff2')));
+    repo.git('add', '.');
+    const r = repo.runHook();
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stderr).toBe('');
+  });
+
   test('sticks to bash 3.2 syntax so it also runs on stock macOS', () => {
     // macOS ships bash 3.2: no associative arrays, mapfile/readarray, case
     // conversion expansions or `&>>`. A hook that fails to load its patterns

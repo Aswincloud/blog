@@ -56,6 +56,79 @@ test.describe('theme toggle', () => {
     await expect(html).toHaveAttribute('data-theme', 'dark');
     await context.close();
   });
+
+  test('a choice made in one tab reaches the other open tabs', async ({ browser }) => {
+    const context = await browser.newContext({ colorScheme: 'light' });
+    const reading = await context.newPage();
+    await reading.goto(LONG_POST);
+    const other = await context.newPage();
+    await other.goto('/');
+
+    await other.locator('.theme-toggle').click();
+    await expect(other.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(reading.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(reading.locator('.theme-toggle')).toHaveAttribute('aria-label', 'Switch to light theme');
+
+    // Forgetting the choice (site data cleared) falls back to the OS setting.
+    await other.evaluate(() => localStorage.removeItem('theme'));
+    await expect(reading.locator('html')).toHaveAttribute('data-theme', 'light');
+    await context.close();
+  });
+});
+
+test.describe('without JavaScript', () => {
+  /** Every design token declared in the stylesheet, e.g. "--bg". */
+  const tokens = () => [
+    ...new Set(fs.readFileSync(path.resolve('assets/css/style.css'), 'utf8').match(/--[a-z0-9-]+(?=:)/g)),
+  ];
+  const readTokens = (page, names) =>
+    page.evaluate((list) => {
+      const style = getComputedStyle(document.documentElement);
+      return Object.fromEntries([...list.map((name) => [name, style.getPropertyValue(name).trim()]), ['color-scheme', style.colorScheme]]);
+    }, names);
+
+  test('the page follows the OS theme, with the same colours as the scripted light theme', async ({ browser }) => {
+    const scripted = await browser.newContext({ colorScheme: 'light' });
+    const withJs = await scripted.newPage();
+    await withJs.goto(LONG_POST);
+    await expect(withJs.locator('html')).toHaveAttribute('data-theme', 'light');
+    const expected = await readTokens(withJs, tokens());
+    expect(expected['--bg']).toBe('#fbfcfe');
+    await scripted.close();
+
+    const plain = await browser.newContext({ colorScheme: 'light', javaScriptEnabled: false });
+    const noJs = await plain.newPage();
+    await noJs.goto(LONG_POST);
+    expect(await readTokens(noJs, tokens())).toEqual(expected);
+    await plain.close();
+
+    const dark = await browser.newContext({ colorScheme: 'dark', javaScriptEnabled: false });
+    const noJsDark = await dark.newPage();
+    await noJsDark.goto(LONG_POST);
+    expect((await readTokens(noJsDark, ['--bg']))['--bg']).toBe('#0b0f16');
+    await dark.close();
+  });
+
+  test('controls that need JavaScript are not shown', async ({ browser }) => {
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    const page = await plain.newPage();
+    await page.goto(LONG_POST);
+    await expect(page.locator('.codeblock').first()).toBeVisible();
+    await expect(page.locator('.theme-toggle')).toBeHidden();
+    await expect(page.locator('.codeblock__copy').first()).toBeHidden();
+    // The rest of the page does not depend on scripts.
+    await expect(page.locator('.nav__link').first()).toBeVisible();
+    await page.locator('.toc summary').click();
+    await expect(page.locator('.toc nav a').first()).toBeVisible();
+    await plain.close();
+
+    const scripted = await browser.newContext();
+    const withJs = await scripted.newPage();
+    await withJs.goto(LONG_POST);
+    await expect(withJs.locator('.theme-toggle')).toBeVisible();
+    await expect(withJs.locator('.codeblock__copy').first()).toBeVisible();
+    await scripted.close();
+  });
 });
 
 test.describe('posts', () => {
@@ -174,6 +247,24 @@ test.describe('posts', () => {
   });
 });
 
+test.describe('forced colours (high contrast)', () => {
+  test('the external-link arrow is still painted', async ({ browser }) => {
+    const context = await browser.newContext({ forcedColors: 'active' });
+    const page = await context.newPage();
+    await page.goto(LONG_POST);
+    const link = page.locator('.prose a[data-external]').first();
+    const colours = await link.evaluate((a) => ({
+      arrow: getComputedStyle(a, '::after').backgroundColor,
+      text: getComputedStyle(a).color,
+      page: getComputedStyle(document.body).backgroundColor,
+    }));
+    // The arrow is a masked background: if it takes the page colour, it is invisible.
+    expect(colours.arrow).not.toBe(colours.page);
+    expect(colours.arrow).toBe(colours.text);
+    await context.close();
+  });
+});
+
 test.describe('fonts', () => {
   test('are self-hosted: pages make no third-party requests', async ({ page }) => {
     const external = [];
@@ -279,15 +370,53 @@ test.describe('print', () => {
 });
 
 test.describe('mobile layout', () => {
-  test.use({ viewport: { width: 360, height: 740 } });
+  // 320px is the narrowest screen still in use and what a 1280px desktop
+  // window becomes at 400% zoom (WCAG 1.4.10 Reflow); 360px is a common phone.
+  for (const width of [320, 360]) {
+    test(`no page scrolls sideways at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      for (const url of ['/', '/posts/', '/about/', '/no-such-page', ...postUrls()]) {
+        await page.goto(url);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, `${url} overflows horizontally by ${overflow}px`).toBeLessThanOrEqual(0);
+      }
+    });
+  }
 
-  test('no page scrolls sideways on a phone', async ({ page }) => {
-    for (const url of ['/', '/posts/', '/about/', ...postUrls()]) {
-      await page.goto(url);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `${url} overflows horizontally by ${overflow}px`).toBeLessThanOrEqual(0);
+  test('wrapped meta rows do not leave a separator dangling', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    // This post has an "Updated" date, so its meta row wraps onto three lines.
+    await page.goto('/posts/daily-ttnn-perf-monitoring/');
+    for (const selector of ['.article__meta', '.site-footer__meta']) {
+      const row = await page.locator(selector).evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const items = [...el.children].map((child) => ({
+          left: child.getBoundingClientRect().left,
+          top: child.getBoundingClientRect().top,
+          sep: parseFloat(getComputedStyle(child, '::before').width),
+        }));
+        // What is actually painted: the row minus its clipped left edge.
+        const clip = getComputedStyle(el).clipPath.match(/inset\(0px 0px 0px ([\d.]+)px\)/);
+        return {
+          left: box.left,
+          visibleLeft: box.left + (clip ? parseFloat(clip[1]) : 0),
+          parentLeft: el.parentElement.getBoundingClientRect().left + parseFloat(getComputedStyle(el.parentElement).paddingLeft),
+          items,
+          strayDots: el.querySelectorAll('.dot').length,
+        };
+      });
+      expect(row.strayDots, `${selector} still has separator elements that can wrap`).toBe(0);
+      const lines = new Set(row.items.map((item) => Math.round(item.top)));
+      expect(lines.size, `${selector} should wrap at this width`).toBeGreaterThan(1);
+      // The visible part of the row starts where the surrounding text starts.
+      expect(Math.abs(row.visibleLeft - row.parentLeft), `${selector} is not aligned`).toBeLessThan(1);
+      for (const item of row.items.filter((item) => Math.abs(item.left - row.left) < 1)) {
+        // An item at the start of a line: its separator sits wholly inside
+        // the clipped strip, so only items that follow another show a dot.
+        expect(item.left + item.sep, `${selector} shows a separator at the start of a line`).toBeLessThanOrEqual(row.visibleLeft + 0.5);
+      }
     }
   });
 });
@@ -329,6 +458,44 @@ test.describe('build output', () => {
     expect(items).toBe(postUrls().length);
     expect(rss).not.toContain('/about/');
     expect(rss).not.toContain(' 0001 ');
+  });
+
+  test('RSS feed carries the full text of recent posts, cleaned up for feed readers', async ({ page }) => {
+    await page.goto('/');
+    const feed = await page.evaluate(async () => {
+      const xml = new DOMParser().parseFromString(await (await fetch('/index.xml')).text(), 'application/xml');
+      const NS = 'http://purl.org/rss/1.0/modules/content/';
+      const items = [...xml.querySelectorAll('item')].map((item) => {
+        const encoded = item.getElementsByTagNameNS(NS, 'encoded')[0];
+        const doc = encoded ? new DOMParser().parseFromString(encoded.textContent, 'text/html') : null;
+        return {
+          link: item.querySelector('link').textContent,
+          hasDescription: item.querySelector('description').textContent.length > 0,
+          full: Boolean(doc),
+          words: doc ? doc.body.textContent.split(/\s+/).length : 0,
+          // Things that only work with the site's own CSS and JS.
+          siteOnly: doc ? doc.querySelectorAll('button, svg, .codeblock__bar, .heading-anchor').length : 0,
+          codeBlocks: doc ? doc.querySelectorAll('pre code').length : 0,
+          urls: doc ? [...doc.querySelectorAll('[href], [src]')].map((el) => el.getAttribute('href') ?? el.getAttribute('src')) : [],
+        };
+      });
+      return { wellFormed: !xml.querySelector('parsererror'), items };
+    });
+    expect(feed.wellFormed, 'index.xml is not well-formed XML').toBe(true);
+
+    const full = feed.items.filter((item) => item.full);
+    expect(full.length).toBe(Math.min(10, postUrls().length));
+    // The full-text items are the newest ones, and every item keeps its summary.
+    expect(feed.items.slice(0, full.length).every((item) => item.full)).toBe(true);
+    expect(feed.items.every((item) => item.hasDescription)).toBe(true);
+    expect(full.reduce((n, item) => n + item.codeBlocks, 0)).toBeGreaterThan(0);
+    for (const item of full) {
+      expect(item.words, `${item.link} has no real content in the feed`).toBeGreaterThan(200);
+      expect(item.siteOnly, `${item.link} ships site-only markup to feed readers`).toBe(0);
+      // A reader has no base URL to resolve "/posts/x/" or "#section" against.
+      const relative = item.urls.filter((url) => !/^(https?:|mailto:)/.test(url));
+      expect(relative, `${item.link} has links a feed reader cannot resolve`).toEqual([]);
+    }
   });
 
   test('sitemap has no empty taxonomy pages; robots.txt points at it', () => {

@@ -48,6 +48,11 @@ It intentionally does **not** restrict `script-src`/`style-src` (inline theme sn
 syntax-highlight styles, Cloudflare's edge-injected scripts). The e2e
 suite replays the shipped policy against the built site.
 
+## RSS
+`/index.xml` (template: `layouts/_default/rss.xml`) lists every post. The 10 newest
+carry their full text, tidied for feed readers (no copy buttons, absolute links,
+inline SVG diagrams replaced by their description); older items have the description only.
+
 ## Tests
 ```
 hugo --minify --gc      # tests run against ./public
@@ -72,9 +77,14 @@ Optional front matter: `lastmod: 2026-07-10` (shows an "Updated" date), `toc: fa
 
 ## Secret scanning (pre-commit)
 
-A pre-commit hook blocks commits that look like they contain secrets (tokens,
-private IPs, `password:` lines, private keys) plus any exact strings you list in
-a gitignored `.secrets-denylist`.
+A pre-commit hook blocks commits that look like they contain secrets (GitHub,
+Telegram, Slack, npm, Tailscale, Google and LLM API tokens, JWTs such as Home
+Assistant long-lived tokens, webhook URLs, private IPs, `password:` lines,
+private keys) plus any exact strings you list in a gitignored `.secrets-denylist`.
+
+The token shapes are checked against the lines a commit **adds**, so a post that
+already contains a harmless match (a code sample with `token = ...`) stays
+editable. The denylist is checked against the whole of every staged file.
 
 **Activate after cloning (once):**
 ```

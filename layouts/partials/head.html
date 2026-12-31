@@ -66,9 +66,12 @@
 <link rel="apple-touch-icon" href="{{ "apple-touch-icon.png" | relURL }}">
 <link rel="manifest" href="{{ "site.webmanifest" | relURL }}">
 
-<!-- No-flash theme: runs before first paint -->
+<!-- No-flash theme: runs before first paint. Also marks the page as scripted:
+     without the "js" class the stylesheet follows the OS theme by itself and
+     hides the controls that need JavaScript (theme toggle, copy buttons). -->
 <script>
   (function () {
+    document.documentElement.classList.add("js");
     try {
       var t = localStorage.getItem("theme");
       if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";

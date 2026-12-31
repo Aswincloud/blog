@@ -5,11 +5,15 @@
 # Optional literal denylist: put exact strings in .secrets-denylist (gitignored).
 
 set -u
+# Treat staged content as bytes. In a UTF-8 locale the text tools object to
+# binary files (gawk: "Invalid multibyte data detected", BSD cut/tr: "Illegal
+# byte sequence") and can skip the offending lines.
+export LC_ALL=C
 RED=$'\033[31m'; YEL=$'\033[33m'; GRN=$'\033[32m'; RST=$'\033[0m'
 fail=0
 hits=""
 
-# Only scan staged, added/changed text (not deletions), excluding this hook + denylist.
+# Only look at staged, added/changed files (not deletions), excluding this hook + denylist.
 # R: a renamed-and-edited file is new content too. quotePath=false: without it
 # git prints non-ASCII names quoted/escaped, `git show` can't find them, and
 # the file is silently skipped.
@@ -29,6 +33,16 @@ pattern "GitHub token"            'gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0
 pattern "Telegram bot token"      '[0-9]{8,10}:[A-Za-z0-9_-]{35}'
 pattern "Atlassian API token"     'ATATT3x[A-Za-z0-9_=-]{20,}'
 pattern "AWS access key"          'AKIA[0-9A-Z]{16}'
+# Three base64url parts: Home Assistant long-lived tokens, Supabase keys, most
+# session/API bearer tokens.
+pattern "JWT"                     'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
+pattern "Slack token"             'xox[abeprs]-[A-Za-z0-9-]{10,}'
+pattern "Chat webhook URL"        'hooks\.slack\.com/services/[A-Za-z0-9/]{20,}|discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{20,}'
+pattern "Google API key"          'AIza[0-9A-Za-z_-]{35}'
+pattern "npm token"               'npm_[A-Za-z0-9]{36}'
+pattern "Tailscale key"           'tskey-[a-z]+-[A-Za-z0-9-]{20,}'
+pattern "LLM API key"             'sk-(ant|proj|svcacct)-[A-Za-z0-9_-]{20,}'
+pattern "Stripe live key"         '[sr]k_live_[A-Za-z0-9]{20,}'
 pattern "Private key block"       '-----BEGIN[ A-Z]*PRIVATE KEY-----'
 pattern "Cloudflare token"        '[A-Za-z0-9_-]{40}\.[A-Za-z0-9_-]{20,}'
 pattern "Private IPv4"            '(^|[^0-9])(192\.168\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})'
@@ -38,16 +52,43 @@ pattern "password/psk assignment" '(password|passwd|psk|secret|api[_-]?key|token
 # commits, which teaches people to reach for --no-verify.
 pattern "ESPHome/base64 32B key"  '(^|[^A-Za-z0-9+/])[A-Za-z0-9+/]{43}=($|[^A-Za-z0-9+/=])'
 
-i=0
-while [ "$i" -lt "${#NAMES[@]}" ]; do
-  name=${NAMES[$i]}; regex=${REGEXES[$i]}
-  while IFS= read -r f; do
-    [ -z "$f" ] && continue
-    m=$(git show ":$f" 2>/dev/null | grep -nEi -e "$regex" | head -3)
-    [ -n "$m" ] && report "$name in $f:"$'\n'"$(echo "$m" | sed 's/^/       /')"
-  done <<< "$staged"
-  i=$((i + 1))
-done
+# Only the lines this commit ADDS are pattern-checked (the denylist below still
+# reads whole files). Scanning whole files meant that a post which already
+# contained a harmless match, e.g. a code sample with `token = ...`, could never
+# be edited again without --no-verify, and a bypass skips every check at once.
+# Prints "<line number>:<text>" for each added line of one staged file.
+added_lines(){
+  git --literal-pathspecs diff --cached --text --no-color --no-ext-diff --no-textconv \
+      -U0 --diff-filter=ACMR -- "$1" 2>/dev/null |
+    awk '/^@@ /{ split($3, a, ","); n = substr(a[1], 2) + 0; hunk = 1; next }
+         hunk && /^\+/{ print n ":" substr($0, 2); n++ }' |
+    tr -d '\000'   # bash cannot hold NUL bytes (images, fonts) and warns about each
+}
+
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  added=$(added_lines "$f")
+  [ -z "$added" ] && continue
+  # Match against the text alone (so ^-anchored patterns see the real start of
+  # the line), then swap grep's position in the added lines for the line
+  # number in the file.
+  nums=$(printf '%s\n' "$added" | cut -d: -f1)
+  text=$(printf '%s\n' "$added" | cut -d: -f2-)
+  i=0
+  while [ "$i" -lt "${#NAMES[@]}" ]; do
+    # -a: a file git stores as binary is still searched line by line.
+    m=$(printf '%s\n' "$text" | grep -anEi -e "${REGEXES[$i]}" | head -3)
+    if [ -n "$m" ]; then
+      shown=""
+      while IFS= read -r hit; do
+        n=$(printf '%s\n' "$nums" | sed -n "${hit%%:*}p")
+        shown+=$'\n'"       $n:${hit#*:}"
+      done <<< "$m"
+      report "${NAMES[$i]} in $f:$shown"
+    fi
+    i=$((i + 1))
+  done
+done <<< "$staged"
 
 # --- Literal denylist (gitignored file with your exact known secrets) ---
 if [ -f .secrets-denylist ]; then
