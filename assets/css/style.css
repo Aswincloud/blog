@@ -480,17 +480,11 @@ main {
   box-shadow: var(--shadow-lift);
 }
 .card__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+  --sep: 1.45rem;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   color: var(--faint);
   margin-bottom: 0.55rem;
-}
-.card__meta .dot {
-  opacity: 0.5;
 }
 .card__title {
   font-size: var(--step-1);
@@ -561,15 +555,37 @@ main {
   margin: 0 0 var(--space-s);
 }
 .article__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
+  --sep: 1.6rem;
   font-family: var(--font-mono);
   font-size: 0.82rem;
   color: var(--muted);
 }
-.article__meta .dot {
+
+/* Dot-separated rows (card meta, article meta, footer). Each item draws the
+   separator in front of itself, and the row is shifted left by one separator
+   and clipped there. So the first item's dot is never seen, and neither is
+   the dot of an item that wraps to the start of a new line: a narrow screen
+   used to leave a "·" dangling at the end of one line or the start of the
+   next. */
+.card__meta,
+.article__meta,
+.site-footer__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 0.2rem;
+  margin-left: calc(-1 * var(--sep));
+  clip-path: inset(0 0 0 var(--sep));
+}
+.card__meta > ::before,
+.article__meta > ::before,
+.site-footer__meta > ::before {
+  content: "·";
+  content: "·" / ""; /* decorative: keep it out of the accessibility tree */
+  flex: none;
+  display: inline-block;
+  width: var(--sep);
+  text-align: center;
   opacity: 0.5;
 }
 
@@ -673,6 +689,12 @@ main {
 .prose h3:hover .heading-anchor,
 .heading-anchor:focus-visible {
   opacity: 1;
+}
+/* Touch screens cannot hover, so the link would never appear there. */
+@media (hover: none) {
+  .heading-anchor {
+    opacity: 1;
+  }
 }
 .heading-anchor:hover {
   color: var(--accent);
@@ -1026,17 +1048,14 @@ main {
   gap: var(--space-s);
 }
 .site-footer__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.site-footer__meta .dot {
-  opacity: 0.5;
+  --sep: 1.3rem;
 }
 .site-footer__links {
   display: flex;
-  gap: var(--space-s);
+  /* Six links do not fit on one line of a 320px screen (or a desktop window
+     zoomed to 400%); without wrapping they made every page scroll sideways. */
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-s);
 }
 .site-footer a {
   color: var(--muted);
@@ -1047,9 +1066,13 @@ main {
 .uptime {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  --gap: 0.4rem;
+  gap: var(--gap);
   font-family: var(--font-mono);
   font-size: 0.8rem;
+}
+.uptime::before {
+  margin-right: calc(-1 * var(--gap)); /* the separator is not part of the gap rhythm */
 }
 .uptime .status-dot {
   width: 8px;

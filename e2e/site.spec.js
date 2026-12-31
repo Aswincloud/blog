@@ -279,15 +279,53 @@ test.describe('print', () => {
 });
 
 test.describe('mobile layout', () => {
-  test.use({ viewport: { width: 360, height: 740 } });
+  // 320px is the narrowest screen still in use and what a 1280px desktop
+  // window becomes at 400% zoom (WCAG 1.4.10 Reflow); 360px is a common phone.
+  for (const width of [320, 360]) {
+    test(`no page scrolls sideways at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      for (const url of ['/', '/posts/', '/about/', '/no-such-page', ...postUrls()]) {
+        await page.goto(url);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, `${url} overflows horizontally by ${overflow}px`).toBeLessThanOrEqual(0);
+      }
+    });
+  }
 
-  test('no page scrolls sideways on a phone', async ({ page }) => {
-    for (const url of ['/', '/posts/', '/about/', ...postUrls()]) {
-      await page.goto(url);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `${url} overflows horizontally by ${overflow}px`).toBeLessThanOrEqual(0);
+  test('wrapped meta rows do not leave a separator dangling', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    // This post has an "Updated" date, so its meta row wraps onto three lines.
+    await page.goto('/posts/daily-ttnn-perf-monitoring/');
+    for (const selector of ['.article__meta', '.site-footer__meta']) {
+      const row = await page.locator(selector).evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const items = [...el.children].map((child) => ({
+          left: child.getBoundingClientRect().left,
+          top: child.getBoundingClientRect().top,
+          sep: parseFloat(getComputedStyle(child, '::before').width),
+        }));
+        // What is actually painted: the row minus its clipped left edge.
+        const clip = getComputedStyle(el).clipPath.match(/inset\(0px 0px 0px ([\d.]+)px\)/);
+        return {
+          left: box.left,
+          visibleLeft: box.left + (clip ? parseFloat(clip[1]) : 0),
+          parentLeft: el.parentElement.getBoundingClientRect().left + parseFloat(getComputedStyle(el.parentElement).paddingLeft),
+          items,
+          strayDots: el.querySelectorAll('.dot').length,
+        };
+      });
+      expect(row.strayDots, `${selector} still has separator elements that can wrap`).toBe(0);
+      const lines = new Set(row.items.map((item) => Math.round(item.top)));
+      expect(lines.size, `${selector} should wrap at this width`).toBeGreaterThan(1);
+      // The visible part of the row starts where the surrounding text starts.
+      expect(Math.abs(row.visibleLeft - row.parentLeft), `${selector} is not aligned`).toBeLessThan(1);
+      for (const item of row.items.filter((item) => Math.abs(item.left - row.left) < 1)) {
+        // An item at the start of a line: its separator sits wholly inside
+        // the clipped strip, so only items that follow another show a dot.
+        expect(item.left + item.sep, `${selector} shows a separator at the start of a line`).toBeLessThanOrEqual(row.visibleLeft + 0.5);
+      }
     }
   });
 });
