@@ -1,6 +1,11 @@
 {{- /* RSS feed. Based on Hugo's embedded template, with one change: the home
        feed lists posts only. The default includes every regular page, which
-       put the undated About page in the feed with a year-0001 pubDate. */ -}}
+       put the undated About page in the feed with a year-0001 pubDate.
+
+       The newest posts also carry their full text (content:encoded), so they
+       can be read in a feed reader; older items keep the description only,
+       which bounds the size of a file every subscriber polls. */ -}}
+{{- $fullText := 10 -}}
 {{- $pages := .RegularPages -}}
 {{- if .IsHome -}}
   {{- $pages = where site.RegularPages "Type" "posts" -}}
@@ -14,7 +19,7 @@
   {{- $title = printf "%s on %s" .Title site.Title -}}
 {{- end -}}
 {{- printf "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>" | safeHTML }}
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>{{ $title }}</title>
     <link>{{ .Permalink }}</link>
@@ -29,13 +34,29 @@
     {{- with .OutputFormats.Get "RSS" }}
     {{ printf "<atom:link href=%q rel=\"self\" type=%q />" .Permalink .MediaType | safeHTML }}
     {{- end }}
-    {{- range $pages }}
+    {{- range $i, $page := $pages }}
     <item>
       <title>{{ .Title }}</title>
       <link>{{ .Permalink }}</link>
       <pubDate>{{ .PublishDate.Format "Mon, 02 Jan 2006 15:04:05 -0700" | safeHTML }}</pubDate>
       <guid>{{ .Permalink }}</guid>
       <description>{{ (cond (ne .Description "") .Description (.Summary | plainify | strings.TrimSpace)) | transform.XMLEscape | safeHTML }}</description>
+      {{- if lt $i $fullText }}
+      {{- /* The page markup assumes the site's CSS and JS. For a reader:
+             drop the code-block toolbar (its "Copy" button and language label
+             would show up as stray text) and the "#" heading links, describe
+             the inline SVG diagrams (they are styled entirely by the site's
+             stylesheet and render as black boxes without it), and make
+             root-relative and in-page links absolute. */ -}}
+      {{- $html := .Content -}}
+      {{- $html = replaceRE `(?s)<div class="codeblock__bar">.*?</div>` "" $html -}}
+      {{- $html = replaceRE `<a class="heading-anchor"[^>]*>#</a>` "" $html -}}
+      {{- $html = replaceRE `(?s)<figure class="flow"[^>]*>\s*<svg[^>]*\saria-label="([^"]*)".*?</figure>` (printf `<p><em>[Diagram: $1 <a href="%s">See it in the post.</a>]</em></p>` .Permalink) $html -}}
+      {{- $html = replaceRE `(?s)<figure class="flow"[^>]*>.*?</figure>` (printf `<p><em>[Diagram. <a href="%s">See it in the post.</a>]</em></p>` .Permalink) $html -}}
+      {{- $html = replaceRE `(href|src)="/([^/"][^"]*)?"` (printf `$1="%s$2"` site.BaseURL) $html -}}
+      {{- $html = replaceRE `href="#` (printf `href="%s#` .Permalink) $html }}
+      <content:encoded>{{ $html | transform.XMLEscape | safeHTML }}</content:encoded>
+      {{- end }}
     </item>
     {{- end }}
   </channel>

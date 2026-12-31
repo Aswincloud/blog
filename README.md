@@ -48,6 +48,11 @@ It intentionally does **not** restrict `script-src`/`style-src` (inline theme sn
 syntax-highlight styles, Cloudflare's edge-injected scripts). The e2e
 suite replays the shipped policy against the built site.
 
+## RSS
+`/index.xml` (template: `layouts/_default/rss.xml`) lists every post. The 10 newest
+carry their full text, tidied for feed readers (no copy buttons, absolute links,
+inline SVG diagrams replaced by their description); older items have the description only.
+
 ## Tests
 ```
 hugo --minify --gc      # tests run against ./public

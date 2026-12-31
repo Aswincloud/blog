@@ -387,6 +387,44 @@ test.describe('build output', () => {
     expect(rss).not.toContain(' 0001 ');
   });
 
+  test('RSS feed carries the full text of recent posts, cleaned up for feed readers', async ({ page }) => {
+    await page.goto('/');
+    const feed = await page.evaluate(async () => {
+      const xml = new DOMParser().parseFromString(await (await fetch('/index.xml')).text(), 'application/xml');
+      const NS = 'http://purl.org/rss/1.0/modules/content/';
+      const items = [...xml.querySelectorAll('item')].map((item) => {
+        const encoded = item.getElementsByTagNameNS(NS, 'encoded')[0];
+        const doc = encoded ? new DOMParser().parseFromString(encoded.textContent, 'text/html') : null;
+        return {
+          link: item.querySelector('link').textContent,
+          hasDescription: item.querySelector('description').textContent.length > 0,
+          full: Boolean(doc),
+          words: doc ? doc.body.textContent.split(/\s+/).length : 0,
+          // Things that only work with the site's own CSS and JS.
+          siteOnly: doc ? doc.querySelectorAll('button, svg, .codeblock__bar, .heading-anchor').length : 0,
+          codeBlocks: doc ? doc.querySelectorAll('pre code').length : 0,
+          urls: doc ? [...doc.querySelectorAll('[href], [src]')].map((el) => el.getAttribute('href') ?? el.getAttribute('src')) : [],
+        };
+      });
+      return { wellFormed: !xml.querySelector('parsererror'), items };
+    });
+    expect(feed.wellFormed, 'index.xml is not well-formed XML').toBe(true);
+
+    const full = feed.items.filter((item) => item.full);
+    expect(full.length).toBe(Math.min(10, postUrls().length));
+    // The full-text items are the newest ones, and every item keeps its summary.
+    expect(feed.items.slice(0, full.length).every((item) => item.full)).toBe(true);
+    expect(feed.items.every((item) => item.hasDescription)).toBe(true);
+    expect(full.reduce((n, item) => n + item.codeBlocks, 0)).toBeGreaterThan(0);
+    for (const item of full) {
+      expect(item.words, `${item.link} has no real content in the feed`).toBeGreaterThan(200);
+      expect(item.siteOnly, `${item.link} ships site-only markup to feed readers`).toBe(0);
+      // A reader has no base URL to resolve "/posts/x/" or "#section" against.
+      const relative = item.urls.filter((url) => !/^(https?:|mailto:)/.test(url));
+      expect(relative, `${item.link} has links a feed reader cannot resolve`).toEqual([]);
+    }
+  });
+
   test('sitemap has no empty taxonomy pages; robots.txt points at it', () => {
     const sitemap = read('sitemap.xml');
     expect(sitemap).toContain('/about/');
