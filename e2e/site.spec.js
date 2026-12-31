@@ -247,6 +247,24 @@ test.describe('posts', () => {
   });
 });
 
+test.describe('forced colours (high contrast)', () => {
+  test('the external-link arrow is still painted', async ({ browser }) => {
+    const context = await browser.newContext({ forcedColors: 'active' });
+    const page = await context.newPage();
+    await page.goto(LONG_POST);
+    const link = page.locator('.prose a[data-external]').first();
+    const colours = await link.evaluate((a) => ({
+      arrow: getComputedStyle(a, '::after').backgroundColor,
+      text: getComputedStyle(a).color,
+      page: getComputedStyle(document.body).backgroundColor,
+    }));
+    // The arrow is a masked background: if it takes the page colour, it is invisible.
+    expect(colours.arrow).not.toBe(colours.page);
+    expect(colours.arrow).toBe(colours.text);
+    await context.close();
+  });
+});
+
 test.describe('fonts', () => {
   test('are self-hosted: pages make no third-party requests', async ({ page }) => {
     const external = [];

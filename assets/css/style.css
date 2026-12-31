@@ -758,6 +758,17 @@ main {
   opacity: 0.55;
 }
 
+/* Forced colours (Windows High Contrast) repaint every background with the
+   page colour, which erased the arrow, a masked background, and left a blank
+   gap after each external link. Paint it in the system link colour instead. */
+@media (forced-colors: active) {
+  .prose a[data-external]::after {
+    forced-color-adjust: none;
+    background-color: LinkText;
+    opacity: 1;
+  }
+}
+
 /* Inline code */
 .prose :not(pre) > code {
   font-family: var(--font-mono);
