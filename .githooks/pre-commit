@@ -5,6 +5,10 @@
 # Optional literal denylist: put exact strings in .secrets-denylist (gitignored).
 
 set -u
+# Treat staged content as bytes. In a UTF-8 locale the text tools object to
+# binary files (gawk: "Invalid multibyte data detected", BSD cut/tr: "Illegal
+# byte sequence") and can skip the offending lines.
+export LC_ALL=C
 RED=$'\033[31m'; YEL=$'\033[33m'; GRN=$'\033[32m'; RST=$'\033[0m'
 fail=0
 hits=""
