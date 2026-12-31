@@ -49,6 +49,18 @@
     else if (mq.addListener) mq.addListener(onChange);
   }
 
+  /* Keep other open tabs in step: toggling the theme in one tab used to leave
+     the rest on the old theme until they were reloaded. `storage` only fires
+     in the tabs that did not make the change. */
+  window.addEventListener("storage", function (e) {
+    if (e.key !== "theme" && e.key !== null) return; // null: storage was cleared
+    var theme = e.key === null ? null : e.newValue;
+    if (theme !== "light" && theme !== "dark") {
+      theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }
+    applyTheme(theme, false);
+  });
+
   /* ---- Copy code --------------------------------------------------------- */
   var COPY_RESET = 1800;
   document.querySelectorAll(".codeblock__copy").forEach(function (btn) {

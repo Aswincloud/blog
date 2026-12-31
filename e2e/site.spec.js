@@ -56,6 +56,24 @@ test.describe('theme toggle', () => {
     await expect(html).toHaveAttribute('data-theme', 'dark');
     await context.close();
   });
+
+  test('a choice made in one tab reaches the other open tabs', async ({ browser }) => {
+    const context = await browser.newContext({ colorScheme: 'light' });
+    const reading = await context.newPage();
+    await reading.goto(LONG_POST);
+    const other = await context.newPage();
+    await other.goto('/');
+
+    await other.locator('.theme-toggle').click();
+    await expect(other.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(reading.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(reading.locator('.theme-toggle')).toHaveAttribute('aria-label', 'Switch to light theme');
+
+    // Forgetting the choice (site data cleared) falls back to the OS setting.
+    await other.evaluate(() => localStorage.removeItem('theme'));
+    await expect(reading.locator('html')).toHaveAttribute('data-theme', 'light');
+    await context.close();
+  });
 });
 
 test.describe('posts', () => {
